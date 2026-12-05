@@ -88,11 +88,11 @@
         <div class="space-y-1.5">
           <label class="block text-xs text-slate-300">Architectural Room Preset</label>
           <select id="roomPreset" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400">
-            <option value="Modern Bathroom (Floor & Shower Wall)">Modern Bathroom (Floor & Shower Wall)</option>
-            <option value="Open-Concept Living Room Floor">Open-Concept Living Room Floor</option>
-            <option value="Luxury Kitchen Floor & Backsplash">Luxury Kitchen Floor & Backsplash</option>
-            <option value="Hotel Lobby & Grand Entryway">Hotel Lobby & Grand Entryway</option>
-            <option value="Outdoor Patio & Pool Deck">Outdoor Patio & Pool Deck</option>
+            <option value="Open-Concept Sunlit Living Room with Sliding Glass Patio Doors, Sectional Sofa, Coffee Table, and Indoor Plant">Open-Concept Living Room Floor</option>
+            <option value="Luxury Spa Bathroom with Walk-In Glass Shower, Floating Wood Vanity, Vessel Sink, and Natural Daylight">Modern Bathroom (Floor & Shower Wall)</option>
+            <option value="Modern Architectural Kitchen with Waterfall Island, Sleek Cabinetry, and Bright Daylight">Luxury Kitchen Floor & Backsplash</option>
+            <option value="Boutique Hotel Lobby & Grand Entryway with Designer Lounge Seating and Architectural Lighting">Hotel Lobby & Grand Entryway</option>
+            <option value="Covered Modern Outdoor Patio & Pool Deck with Lounge Furniture and Natural Sunlight">Outdoor Patio & Pool Deck</option>
           </select>
         </div>
 
@@ -110,8 +110,8 @@
           <div class="space-y-1.5">
             <label class="block text-xs text-slate-300">Target Surface Zone</label>
             <select id="surfaceZone" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400">
-              <option value="Floor + Walls">Floor + Walls</option>
               <option value="Main Floor Only">Main Floor Only</option>
+              <option value="Floor + Walls">Floor + Walls</option>
               <option value="Feature Wall Only">Feature Wall Only</option>
             </select>
           </div>
@@ -121,19 +121,19 @@
           <div class="space-y-1.5">
             <label class="block text-xs text-slate-300">Grout Color</label>
             <select id="groutColor" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400">
-              <option value="#e2e8f0">Snow White</option>
-              <option value="#94a3b8">Warm Silver Grey</option>
-              <option value="#334155">Charcoal Slate</option>
-              <option value="#d6c7b2">Alabaster Beige</option>
+              <option value="thin Snow White grout">Snow White</option>
+              <option value="thin Warm Silver Grey grout">Warm Silver Grey</option>
+              <option value="thin Charcoal Slate grout">Charcoal Slate</option>
+              <option value="thin Alabaster Beige grout">Alabaster Beige</option>
             </select>
           </div>
 
           <div class="space-y-1.5">
             <label class="block text-xs text-slate-300">Surface Sheen</label>
             <select id="surfaceFinish" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400">
-              <option value="gloss">High-Gloss Polished</option>
-              <option value="satin">Satin / Honed</option>
-              <option value="matte">Matte / Textured</option>
+              <option value="high-gloss mirror-polished finish with realistic window reflections">High-Gloss Polished</option>
+              <option value="soft satin honed finish with subtle natural light sheen">Satin / Honed</option>
+              <option value="natural matte textured finish with anti-slip stone grain">Matte / Textured</option>
             </select>
           </div>
         </div>
@@ -164,9 +164,15 @@
           <p class="text-xs text-slate-400 max-w-sm mx-auto">Upload a tile photo on the left, pick your room preset and tile dimensions, and tap Generate.</p>
         </div>
 
+        <div id="loadingBox" class="hidden rounded-xl border border-amber-500/30 bg-slate-900/80 p-10 text-center space-y-3">
+          <div class="w-9 h-9 mx-auto border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
+          <p class="text-sm font-semibold text-amber-400">Rendering Photorealistic Showroom Scene...</p>
+          <p class="text-xs text-slate-400">Applying your tile pattern, lighting reflections, and architectural furniture (takes ~8–12 seconds)</p>
+        </div>
+
         <div id="renderContainer" class="hidden space-y-4">
           <div class="rounded-xl overflow-hidden border border-slate-700 bg-slate-950 shadow-xl">
-            <canvas id="roomCanvas" width="1200" height="800" class="w-full h-auto block"></canvas>
+            <img id="renderedRoomImg" src="" alt="Rendered Showroom Mockup" class="w-full h-auto block" />
           </div>
 
           <div id="specReportBox" class="rounded-xl bg-slate-900/90 border border-slate-700/80 p-4 space-y-2">
@@ -211,7 +217,7 @@
     // State & Elements
     let uploadedBase64 = null;
     let uploadedMime = 'image/jpeg';
-    let loadedTileImage = null;
+    let lastRenderedDataUrl = null;
 
     const tileInput = document.getElementById('tileInput');
     const uploadPlaceholder = document.getElementById('uploadPlaceholder');
@@ -222,8 +228,9 @@
     const analysisBox = document.getElementById('analysisBox');
     const analysisText = document.getElementById('analysisText');
     const emptyOutput = document.getElementById('emptyOutput');
+    const loadingBox = document.getElementById('loadingBox');
     const renderContainer = document.getElementById('renderContainer');
-    const roomCanvas = document.getElementById('roomCanvas');
+    const renderedRoomImg = document.getElementById('renderedRoomImg');
     const downloadBtn = document.getElementById('downloadBtn');
     const specReportText = document.getElementById('specReportText');
     const specStatus = document.getElementById('specStatus');
@@ -255,33 +262,24 @@
         previewWrapper.classList.remove('hidden');
         analyzeBtn.disabled = false;
         generateBtn.disabled = false;
-
-        const img = new Image();
-        img.onload = () => { loadedTileImage = img; };
-        img.src = dataUrl;
       };
       reader.readAsDataURL(file);
     });
 
-    // Helper: Call Free-Tier Gemini Text/Vision via Netlify Proxy
-    async function callGeminiProxy(promptText, includeImage = true) {
-      const parts = [{ text: promptText }];
-      if (includeImage && uploadedBase64) {
-        parts.unshift({
-          inlineData: {
-            mimeType: uploadedMime,
-            data: uploadedBase64
-          }
-        });
-      }
-
+    // Helper: Call Gemini Text/Vision Model
+    async function callGeminiText(promptText) {
       const res = await fetch('/api/gemini', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: 'gemini-3-flash-preview',
           payload: {
-            contents: [{ parts }]
+            contents: [{
+              parts: [
+                { inlineData: { mimeType: uploadedMime, data: uploadedBase64 } },
+                { text: promptText }
+              ]
+            }]
           }
         })
       });
@@ -294,6 +292,42 @@
       const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('\n');
       if (!text) throw new Error('No response returned from AI.');
       return text;
+    }
+
+    // Helper: Call Gemini Paid-Tier Image Generation Model
+    async function callGeminiImage(promptText) {
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gemini-2.5-flash-image',
+          payload: {
+            contents: [{
+              parts: [
+                { inlineData: { mimeType: uploadedMime, data: uploadedBase64 } },
+                { text: promptText }
+              ]
+            }],
+            generationConfig: {
+              responseModalities: ['IMAGE']
+            }
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error?.message || data.error || 'Image render failed');
+      }
+
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find(p => p.inlineData && p.inlineData.data);
+      if (!imgPart) {
+        throw new Error('No image was returned by the model. Make sure Google Cloud billing is linked to your AI Studio project.');
+      }
+
+      const mime = imgPart.inlineData.mimeType || 'image/png';
+      return `data:${mime};base64,${imgPart.inlineData.data}`;
     }
 
     // 1. Analyze Tile Pattern & Finish
@@ -309,7 +343,7 @@
           '1. **Pattern & Veining** (color palette, movement, stone/ceramic look)\n' +
           '2. **Surface Finish & Texture** (gloss, matte, slip suitability)\n' +
           '3. **Best Room & Grout Pairing** (recommended room zones and exact grout shade)';
-        const reply = await callGeminiProxy(prompt, true);
+        const reply = await callGeminiText(prompt);
         analysisText.textContent = reply;
         analysisBox.classList.remove('hidden');
       } catch (err) {
@@ -319,407 +353,59 @@
         analyzeBtn.textContent = 'Analyze Tile Pattern & Finish';
       }
     });
-// Helper: Extract a clean center crop of the uploaded tile to avoid rack/border artifacts
-    function getCleanTileSource(img) {
-      const sw = img.naturalWidth || img.width;
-      const sh = img.naturalHeight || img.height;
-      const cropW = sw * 0.72;
-      const cropH = sh * 0.72;
-      const sx = (sw - cropW) / 2;
-      const sy = (sh - cropH) / 2;
-      return { sx, sy, cropW, cropH };
-    }
 
-    // Helper: Draw realistic showroom furniture & architectural fixtures per room preset
-    function drawRoomFurniture(ctx, preset, horizonY, backLeftX, backRightX, W, H) {
-      ctx.save();
-
-      if (preset.includes('Bathroom')) {
-        // Glass shower partition on the right
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
-        ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(backRightX - 40, horizonY - 250);
-        ctx.lineTo(backRightX + 95, horizonY - 210);
-        ctx.lineTo(backRightX + 95, horizonY + 85);
-        ctx.lineTo(backRightX - 40, horizonY + 18);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Shadow under vanity & tub
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-        ctx.beginPath();
-        ctx.ellipse(backLeftX + 145, horizonY + 42, 130, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Floating modern vanity cabinet
-        const vanX = backLeftX + 35;
-        const vanY = horizonY - 68;
-        const vanW = 210;
-        const vanH = 85;
-        ctx.fillStyle = '#3f2e21';
-        ctx.fillRect(vanX, vanY, vanW, vanH);
-        ctx.strokeStyle = '#785a43';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(vanX, vanY, vanW, vanH);
-
-        // Countertop & vessel sink
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(vanX - 6, vanY - 12, vanW + 12, 14);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.beginPath();
-        ctx.ellipse(vanX + vanW * 0.55, vanY - 16, 34, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Faucet
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(vanX + vanW * 0.55, vanY - 18);
-        ctx.lineTo(vanX + vanW * 0.55, vanY - 46);
-        ctx.lineTo(vanX + vanW * 0.63, vanY - 42);
-        ctx.stroke();
-
-        // Wall mirror above vanity
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
-        ctx.strokeStyle = '#e2e8f0';
-        ctx.lineWidth = 3;
-        ctx.fillRect(vanX + 25, vanY - 175, 160, 82);
-        ctx.strokeRect(vanX + 25, vanY - 175, 160, 82);
-      } else if (preset.includes('Living Room')) {
-        // Soft area rug on floor
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
-        ctx.beginPath();
-        ctx.moveTo(W * 0.28, horizonY + 35);
-        ctx.lineTo(W * 0.72, horizonY + 35);
-        ctx.lineTo(W * 0.84, H - 110);
-        ctx.lineTo(W * 0.16, H - 110);
-        ctx.closePath();
-        ctx.fill();
-
-        // Sofa shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-        ctx.fillRect(W * 0.31, horizonY + 26, W * 0.38, 22);
-
-        // Modern low-profile sofa
-        const sX = W * 0.31;
-        const sY = horizonY - 52;
-        const sW = W * 0.38;
-        const sH = 84;
-        ctx.fillStyle = '#475569';
-        ctx.beginPath();
-        ctx.roundRect(sX, sY, sW, sH, 10);
-        ctx.fill();
-
-        // Sofa cushions & backrest
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(sX + 18, sY - 24, sW - 36, 34);
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 2;
-        for (let i = 1; i <= 2; i++) {
-          const divX = sX + (sW / 3) * i;
-          ctx.beginPath();
-          ctx.moveTo(divX, sY + 6);
-          ctx.lineTo(divX, sY + sH - 8);
-          ctx.stroke();
-        }
-
-        // Coffee table in front
-        ctx.fillStyle = '#292524';
-        ctx.fillRect(W * 0.37, horizonY + 78, W * 0.26, 14);
-        ctx.fillStyle = '#1c1917';
-        ctx.fillRect(W * 0.39, horizonY + 92, 10, 26);
-        ctx.fillRect(W * 0.59, horizonY + 92, 10, 26);
-
-        // Standing lamp on left
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(backLeftX + 55, horizonY + 22);
-        ctx.lineTo(backLeftX + 55, horizonY - 145);
-        ctx.stroke();
-        ctx.fillStyle = '#fef3c7';
-        ctx.beginPath();
-        ctx.moveTo(backLeftX + 28, horizonY - 145);
-        ctx.lineTo(backLeftX + 82, horizonY - 145);
-        ctx.lineTo(backLeftX + 70, horizonY - 185);
-        ctx.lineTo(backLeftX + 40, horizonY - 185);
-        ctx.closePath();
-        ctx.fill();
-      } else if (preset.includes('Kitchen')) {
-        // Lower cabinets & countertop
-        const cY = horizonY - 75;
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(backLeftX, cY, backRightX - backLeftX, 95);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(backLeftX - 6, cY - 10, (backRightX - backLeftX) + 12, 12);
-
-        // Kitchen island in foreground
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-        ctx.fillRect(W * 0.28, horizonY + 128, W * 0.44, 18);
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(W * 0.29, horizonY + 48, W * 0.42, 82);
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(W * 0.28, horizonY + 38, W * 0.44, 12);
-      }
-
-      ctx.restore();
-    }
-
-    function renderPerspectiveRoom() {
-      const ctx = roomCanvas.getContext('2d');
-      const W = roomCanvas.width;
-      const H = roomCanvas.height;
-
-      const preset = document.getElementById('roomPreset').value;
-      const tileSize = document.getElementById('tileSize').value;
-      const zone = document.getElementById('surfaceZone').value;
-      const grout = document.getElementById('groutColor').value;
-      const finish = document.getElementById('surfaceFinish').value;
-
-      ctx.clearRect(0, 0, W, H);
-
-      const palettes = {
-        'Modern Bathroom (Floor & Shower Wall)': { wall: '#1e293b', trim: '#334155', light: 'rgba(255,250,240,0.20)' },
-        'Open-Concept Living Room Floor': { wall: '#292524', trim: '#44403c', light: 'rgba(255,244,214,0.24)' },
-        'Luxury Kitchen Floor & Backsplash': { wall: '#1f2937', trim: '#374151', light: 'rgba(255,255,255,0.20)' },
-        'Hotel Lobby & Grand Entryway': { wall: '#18181b', trim: '#27272a', light: 'rgba(254,243,199,0.25)' },
-        'Outdoor Patio & Pool Deck': { wall: '#0f172a', trim: '#1e3a5f', light: 'rgba(224,242,254,0.28)' }
-      };
-      const theme = palettes[preset] || palettes['Modern Bathroom (Floor & Shower Wall)'];
-
-      const horizonY = Math.round(H * 0.56);
-      const backLeftX = Math.round(W * 0.18);
-      const backRightX = Math.round(W * 0.82);
-
-      // Side walls & back wall base
-      ctx.fillStyle = theme.wall;
-      ctx.fillRect(0, 0, W, horizonY);
-
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(backLeftX, 0);
-      ctx.lineTo(backLeftX, horizonY);
-      ctx.lineTo(0, H);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(W, 0);
-      ctx.lineTo(backRightX, 0);
-      ctx.lineTo(backRightX, horizonY);
-      ctx.lineTo(W, H);
-      ctx.closePath();
-      ctx.fill();
-
-      let cols = 6;
-      let aspectRatio = 1.0;
-      if (tileSize.includes('48')) { cols = 4; aspectRatio = 2.0; }
-      else if (tileSize.includes('12" × 24"')) { cols = 6; aspectRatio = 2.0; }
-      else if (tileSize.includes('12" × 12"')) { cols = 10; aspectRatio = 1.0; }
-
-      const crop = loadedTileImage ? getCleanTileSource(loadedTileImage) : null;
-
-      // Tiled Back Wall
-      if (zone === 'Floor + Walls' || zone === 'Feature Wall Only') {
-        const wallW = backRightX - backLeftX;
-        const wallH = horizonY;
-        const tileW = wallW / cols;
-        const tileH = tileW / aspectRatio;
-        const wRows = Math.ceil(wallH / tileH);
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(backLeftX, 0, wallW, wallH);
-        ctx.clip();
-
-        ctx.fillStyle = grout;
-        ctx.fillRect(backLeftX, 0, wallW, wallH);
-
-        const gap = 2;
-        for (let r = 0; r < wRows; r++) {
-          const offset = (r % 2 === 1) ? tileW * 0.5 : 0;
-          for (let c = -1; c <= cols; c++) {
-            const x = backLeftX + c * tileW + offset + gap / 2;
-            const y = r * tileH + gap / 2;
-            const drawW = tileW - gap;
-            const drawH = tileH - gap;
-
-            if (loadedTileImage && crop) {
-              ctx.save();
-              ctx.translate(x + drawW / 2, y + drawH / 2);
-              if ((r + c) % 2 === 0) ctx.scale(-1, 1);
-              if (Math.abs(r + c) % 3 === 0) ctx.scale(1, -1);
-              ctx.drawImage(
-                loadedTileImage,
-                crop.sx, crop.sy, crop.cropW, crop.cropH,
-                -drawW / 2, -drawH / 2, drawW, drawH
-              );
-              ctx.restore();
-            }
-          }
-        }
-
-        const wallGrad = ctx.createLinearGradient(0, 0, 0, wallH);
-        wallGrad.addColorStop(0, 'rgba(0,0,0,0.32)');
-        wallGrad.addColorStop(0.55, 'rgba(0,0,0,0.04)');
-        wallGrad.addColorStop(1, 'rgba(0,0,0,0.25)');
-        ctx.fillStyle = wallGrad;
-        ctx.fillRect(backLeftX, 0, wallW, wallH);
-        ctx.restore();
-      }
-
-      // Perspective Floor
-      if (zone === 'Floor + Walls' || zone === 'Main Floor Only') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(backLeftX, horizonY);
-        ctx.lineTo(backRightX, horizonY);
-        ctx.lineTo(W, H);
-        ctx.lineTo(0, H);
-        ctx.closePath();
-        ctx.clip();
-
-        ctx.fillStyle = grout;
-        ctx.fillRect(0, horizonY, W, H - horizonY);
-
-        const rows = 9;
-        const floorH = H - horizonY;
-        const gap = 2;
-
-        for (let r = 0; r < rows; r++) {
-          const t0 = Math.pow(r / rows, 1.45);
-          const t1 = Math.pow((r + 1) / rows, 1.45);
-          const y0 = horizonY + t0 * floorH;
-          const y1 = horizonY + t1 * floorH;
-          const rowH = y1 - y0;
-
-          const leftX0 = backLeftX * (1 - t0);
-          const rightX0 = backRightX + (W - backRightX) * t0;
-          const rowW0 = rightX0 - leftX0;
-
-          const leftX1 = backLeftX * (1 - t1);
-          const rightX1 = backRightX + (W - backRightX) * t1;
-          const rowW1 = rightX1 - leftX1;
-
-          for (let c = 0; c < cols; c++) {
-            const u0 = c / cols;
-            const u1 = (c + 1) / cols;
-
-            const p00x = leftX0 + u0 * rowW0;
-            const p10x = leftX0 + u1 * rowW0;
-            const p11x = leftX1 + u1 * rowW1;
-            const p01x = leftX1 + u0 * rowW1;
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(p00x + gap * 0.4, y0 + gap * 0.35);
-            ctx.lineTo(p10x - gap * 0.4, y0 + gap * 0.35);
-            ctx.lineTo(p11x - gap * 0.6, y1 - gap * 0.4);
-            ctx.lineTo(p01x + gap * 0.6, y1 - gap * 0.4);
-            ctx.closePath();
-            ctx.clip();
-
-            const minX = Math.min(p00x, p01x);
-            const maxX = Math.max(p10x, p11x);
-            if (loadedTileImage && crop) {
-              ctx.drawImage(
-                loadedTileImage,
-                crop.sx, crop.sy, crop.cropW, crop.cropH,
-                minX, y0, maxX - minX, rowH
-              );
-            }
-            ctx.restore();
-          }
-        }
-
-        const floorGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-        floorGrad.addColorStop(0, 'rgba(0,0,0,0.42)');
-        floorGrad.addColorStop(0.5, finish === 'gloss' ? theme.light : 'rgba(255,255,255,0.04)');
-        floorGrad.addColorStop(1, 'rgba(0,0,0,0.20)');
-        ctx.fillStyle = floorGrad;
-        ctx.fillRect(0, horizonY, W, floorH);
-        ctx.restore();
-      } else {
-        const neutralFloor = ctx.createLinearGradient(0, horizonY, 0, H);
-        neutralFloor.addColorStop(0, '#1e293b');
-        neutralFloor.addColorStop(1, '#0f172a');
-        ctx.fillStyle = neutralFloor;
-        ctx.beginPath();
-        ctx.moveTo(backLeftX, horizonY);
-        ctx.lineTo(backRightX, horizonY);
-        ctx.lineTo(W, H);
-        ctx.lineTo(0, H);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Add furniture & fixtures
-      drawRoomFurniture(ctx, preset, horizonY, backLeftX, backRightX, W, H);
-
-      // Baseboard trim line
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(backLeftX, horizonY);
-      ctx.lineTo(backRightX, horizonY);
-      ctx.stroke();
-
-      // Overhead Spotlight
-      const spot = ctx.createRadialGradient(W / 2, 40, 20, W / 2, horizonY, W * 0.65);
-      spot.addColorStop(0, theme.light);
-      spot.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = spot;
-      ctx.fillRect(0, 0, W, H);
-
-      // Showroom Spec Bar
-      ctx.fillStyle = 'rgba(11, 17, 32, 0.85)';
-      ctx.fillRect(24, H - 58, W - 48, 38);
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = 'bold 15px sans-serif';
-      ctx.fillText('TILEVISION STUDIO', 40, H - 34);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '14px sans-serif';
-      ctx.fillText(`${preset}  •  ${tileSize}  •  ${zone}`, 215, H - 34);
-    }
-
-    // 3. Handle Generate Room Visualization
+    // 2. Generate Photorealistic Room Visualization
     generateBtn.addEventListener('click', async () => {
-      if (!loadedTileImage) return;
+      if (!uploadedBase64) return;
       clearError();
       generateBtn.disabled = true;
       generateBtn.textContent = 'Rendering Room Mockup...';
 
       emptyOutput.classList.add('hidden');
-      renderContainer.classList.remove('hidden');
-      downloadBtn.classList.remove('hidden');
+      renderContainer.classList.add('hidden');
+      downloadBtn.classList.add('hidden');
+      loadingBox.classList.remove('hidden');
 
-      // Instant perspective canvas render
-      renderPerspectiveRoom();
-
-      // Free-tier Gemini architectural installation notes
-      specStatus.textContent = 'Generating AI notes...';
-      specReportText.textContent = '';
-
-      const preset = document.getElementById('roomPreset').value;
+      const presetSelect = document.getElementById('roomPreset');
+      const presetFull = presetSelect.value;
+      const presetLabel = presetSelect.options[presetSelect.selectedIndex].text;
       const tileSize = document.getElementById('tileSize').value;
       const zone = document.getElementById('surfaceZone').value;
+      const grout = document.getElementById('groutColor').value;
+      const finish = document.getElementById('surfaceFinish').value;
       const notes = document.getElementById('customNotes').value.trim();
 
+      const imagePrompt =
+        `Create an ultra-realistic, high-end architectural interior design photograph of a ${presetFull}. ` +
+        `Install the exact tile shown in the reference image onto the ${zone} in a clean ${tileSize} grid with ${grout} and a ${finish}. ` +
+        `Ignore any showroom display rack, price tags, or borders around the uploaded sample—use only the tile's true surface pattern, colors, and veining across the room. ` +
+        `Shoot from a wide-angle eye-level perspective with bright natural daylight streaming through windows, crisp realistic shadows under modern furniture, and authentic light reflections across the tiled surface. ` +
+        (notes ? `Additional styling details: ${notes}.` : '');
+
       try {
-        const prompt =
-          `Create a concise showroom installation guide for this tile in a "${preset}" (${zone}, tile size ${tileSize}). ` +
+        const imgDataUrl = await callGeminiImage(imagePrompt);
+        lastRenderedDataUrl = imgDataUrl;
+        renderedRoomImg.src = imgDataUrl;
+
+        loadingBox.classList.add('hidden');
+        renderContainer.classList.remove('hidden');
+        downloadBtn.classList.remove('hidden');
+
+        // Also generate matching showroom spec notes
+        specStatus.textContent = 'Generating AI notes...';
+        specReportText.textContent = '';
+
+        const specPrompt =
+          `Create a concise showroom installation guide for this tile in a "${presetLabel}" (${zone}, tile size ${tileSize}). ` +
           (notes ? `Client notes: "${notes}". ` : '') +
           'Include 3 short bullet points: **Grout & Joint Width**, **Lighting & Sheen Effect**, and **Installation & Trim Tip**.';
-        const specReply = await callGeminiProxy(prompt, true);
+        const specReply = await callGeminiText(specPrompt);
         specReportText.textContent = specReply;
         specStatus.textContent = 'Ready';
       } catch (err) {
-        specStatus.textContent = 'Offline / Preview Mode';
-        specReportText.textContent = 'Perspective mockup rendered locally. Connect to internet for AI showroom notes.';
+        loadingBox.classList.add('hidden');
+        emptyOutput.classList.remove('hidden');
+        showError('Render error: ' + err.message);
       } finally {
         generateBtn.disabled = false;
         generateBtn.textContent = 'Generate Room Visualization';
@@ -728,9 +414,10 @@
 
     // Save Mockup PNG
     downloadBtn.addEventListener('click', () => {
+      if (!lastRenderedDataUrl) return;
       const link = document.createElement('a');
-      link.download = 'tilevision-mockup.png';
-      link.href = roomCanvas.toDataURL('image/png');
+      link.download = 'tilevision-showroom-mockup.png';
+      link.href = lastRenderedDataUrl;
       link.click();
     });
   </script>
