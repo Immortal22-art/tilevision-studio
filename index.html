@@ -319,8 +319,155 @@
         analyzeBtn.textContent = 'Analyze Tile Pattern & Finish';
       }
     });
+// Helper: Extract a clean center crop of the uploaded tile to avoid rack/border artifacts
+    function getCleanTileSource(img) {
+      const sw = img.naturalWidth || img.width;
+      const sh = img.naturalHeight || img.height;
+      const cropW = sw * 0.72;
+      const cropH = sh * 0.72;
+      const sx = (sw - cropW) / 2;
+      const sy = (sh - cropH) / 2;
+      return { sx, sy, cropW, cropH };
+    }
 
-    // 2. Render Perspective Room Canvas from Uploaded Tile
+    // Helper: Draw realistic showroom furniture & architectural fixtures per room preset
+    function drawRoomFurniture(ctx, preset, horizonY, backLeftX, backRightX, W, H) {
+      ctx.save();
+
+      if (preset.includes('Bathroom')) {
+        // Glass shower partition on the right
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(backRightX - 40, horizonY - 250);
+        ctx.lineTo(backRightX + 95, horizonY - 210);
+        ctx.lineTo(backRightX + 95, horizonY + 85);
+        ctx.lineTo(backRightX - 40, horizonY + 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Shadow under vanity & tub
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(backLeftX + 145, horizonY + 42, 130, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Floating modern vanity cabinet
+        const vanX = backLeftX + 35;
+        const vanY = horizonY - 68;
+        const vanW = 210;
+        const vanH = 85;
+        ctx.fillStyle = '#3f2e21';
+        ctx.fillRect(vanX, vanY, vanW, vanH);
+        ctx.strokeStyle = '#785a43';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(vanX, vanY, vanW, vanH);
+
+        // Countertop & vessel sink
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(vanX - 6, vanY - 12, vanW + 12, 14);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.ellipse(vanX + vanW * 0.55, vanY - 16, 34, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Faucet
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(vanX + vanW * 0.55, vanY - 18);
+        ctx.lineTo(vanX + vanW * 0.55, vanY - 46);
+        ctx.lineTo(vanX + vanW * 0.63, vanY - 42);
+        ctx.stroke();
+
+        // Wall mirror above vanity
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 3;
+        ctx.fillRect(vanX + 25, vanY - 175, 160, 82);
+        ctx.strokeRect(vanX + 25, vanY - 175, 160, 82);
+      } else if (preset.includes('Living Room')) {
+        // Soft area rug on floor
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(W * 0.28, horizonY + 35);
+        ctx.lineTo(W * 0.72, horizonY + 35);
+        ctx.lineTo(W * 0.84, H - 110);
+        ctx.lineTo(W * 0.16, H - 110);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sofa shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.fillRect(W * 0.31, horizonY + 26, W * 0.38, 22);
+
+        // Modern low-profile sofa
+        const sX = W * 0.31;
+        const sY = horizonY - 52;
+        const sW = W * 0.38;
+        const sH = 84;
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.roundRect(sX, sY, sW, sH, 10);
+        ctx.fill();
+
+        // Sofa cushions & backrest
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(sX + 18, sY - 24, sW - 36, 34);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2;
+        for (let i = 1; i <= 2; i++) {
+          const divX = sX + (sW / 3) * i;
+          ctx.beginPath();
+          ctx.moveTo(divX, sY + 6);
+          ctx.lineTo(divX, sY + sH - 8);
+          ctx.stroke();
+        }
+
+        // Coffee table in front
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(W * 0.37, horizonY + 78, W * 0.26, 14);
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(W * 0.39, horizonY + 92, 10, 26);
+        ctx.fillRect(W * 0.59, horizonY + 92, 10, 26);
+
+        // Standing lamp on left
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(backLeftX + 55, horizonY + 22);
+        ctx.lineTo(backLeftX + 55, horizonY - 145);
+        ctx.stroke();
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.moveTo(backLeftX + 28, horizonY - 145);
+        ctx.lineTo(backLeftX + 82, horizonY - 145);
+        ctx.lineTo(backLeftX + 70, horizonY - 185);
+        ctx.lineTo(backLeftX + 40, horizonY - 185);
+        ctx.closePath();
+        ctx.fill();
+      } else if (preset.includes('Kitchen')) {
+        // Lower cabinets & countertop
+        const cY = horizonY - 75;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(backLeftX, cY, backRightX - backLeftX, 95);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(backLeftX - 6, cY - 10, (backRightX - backLeftX) + 12, 12);
+
+        // Kitchen island in foreground
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.fillRect(W * 0.28, horizonY + 128, W * 0.44, 18);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(W * 0.29, horizonY + 48, W * 0.42, 82);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(W * 0.28, horizonY + 38, W * 0.44, 12);
+      }
+
+      ctx.restore();
+    }
+
     function renderPerspectiveRoom() {
       const ctx = roomCanvas.getContext('2d');
       const W = roomCanvas.width;
@@ -334,13 +481,12 @@
 
       ctx.clearRect(0, 0, W, H);
 
-      // Room palette per preset
       const palettes = {
-        'Modern Bathroom (Floor & Shower Wall)': { wall: '#1e293b', trim: '#334155', accent: '#38bdf8', light: 'rgba(255,250,240,0.22)' },
-        'Open-Concept Living Room Floor': { wall: '#292524', trim: '#44403c', accent: '#fbbf24', light: 'rgba(255,244,214,0.26)' },
-        'Luxury Kitchen Floor & Backsplash': { wall: '#1f2937', trim: '#374151', accent: '#f59e0b', light: 'rgba(255,255,255,0.22)' },
-        'Hotel Lobby & Grand Entryway': { wall: '#18181b', trim: '#27272a', accent: '#d97706', light: 'rgba(254,243,199,0.28)' },
-        'Outdoor Patio & Pool Deck': { wall: '#0f172a', trim: '#1e3a5f', accent: '#22d3ee', light: 'rgba(224,242,254,0.30)' }
+        'Modern Bathroom (Floor & Shower Wall)': { wall: '#1e293b', trim: '#334155', light: 'rgba(255,250,240,0.20)' },
+        'Open-Concept Living Room Floor': { wall: '#292524', trim: '#44403c', light: 'rgba(255,244,214,0.24)' },
+        'Luxury Kitchen Floor & Backsplash': { wall: '#1f2937', trim: '#374151', light: 'rgba(255,255,255,0.20)' },
+        'Hotel Lobby & Grand Entryway': { wall: '#18181b', trim: '#27272a', light: 'rgba(254,243,199,0.25)' },
+        'Outdoor Patio & Pool Deck': { wall: '#0f172a', trim: '#1e3a5f', light: 'rgba(224,242,254,0.28)' }
       };
       const theme = palettes[preset] || palettes['Modern Bathroom (Floor & Shower Wall)'];
 
@@ -348,12 +494,11 @@
       const backLeftX = Math.round(W * 0.18);
       const backRightX = Math.round(W * 0.82);
 
-      // Background Back Wall
+      // Side walls & back wall base
       ctx.fillStyle = theme.wall;
       ctx.fillRect(0, 0, W, horizonY);
 
-      // Side Walls (Trapezoids)
-      ctx.fillStyle = '#111827';
+      ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(backLeftX, 0);
@@ -370,19 +515,19 @@
       ctx.closePath();
       ctx.fill();
 
-      // Determine grid density from Tile Size
       let cols = 6;
       let aspectRatio = 1.0;
       if (tileSize.includes('48')) { cols = 4; aspectRatio = 2.0; }
       else if (tileSize.includes('12" × 24"')) { cols = 6; aspectRatio = 2.0; }
       else if (tileSize.includes('12" × 12"')) { cols = 10; aspectRatio = 1.0; }
 
-      // Draw Tiled Back Wall if selected
+      const crop = loadedTileImage ? getCleanTileSource(loadedTileImage) : null;
+
+      // Tiled Back Wall
       if (zone === 'Floor + Walls' || zone === 'Feature Wall Only') {
         const wallW = backRightX - backLeftX;
         const wallH = horizonY;
-        const wCols = cols;
-        const tileW = wallW / wCols;
+        const tileW = wallW / cols;
         const tileH = tileW / aspectRatio;
         const wRows = Math.ceil(wallH / tileH);
 
@@ -394,45 +539,40 @@
         ctx.fillStyle = grout;
         ctx.fillRect(backLeftX, 0, wallW, wallH);
 
-        const gap = 3;
+        const gap = 2;
         for (let r = 0; r < wRows; r++) {
-          for (let c = 0; c < wCols; c++) {
-            const x = backLeftX + c * tileW + gap / 2;
+          const offset = (r % 2 === 1) ? tileW * 0.5 : 0;
+          for (let c = -1; c <= cols; c++) {
+            const x = backLeftX + c * tileW + offset + gap / 2;
             const y = r * tileH + gap / 2;
             const drawW = tileW - gap;
             const drawH = tileH - gap;
 
-            if (loadedTileImage) {
+            if (loadedTileImage && crop) {
               ctx.save();
-              // Alternate flip slightly for natural stone variation
-              if ((r + c) % 2 === 1) {
-                ctx.translate(x + drawW, y);
-                ctx.scale(-1, 1);
-                ctx.drawImage(loadedTileImage, 0, 0, drawW, drawH);
-              } else {
-                ctx.drawImage(loadedTileImage, x, y, drawW, drawH);
-              }
+              ctx.translate(x + drawW / 2, y + drawH / 2);
+              if ((r + c) % 2 === 0) ctx.scale(-1, 1);
+              if (Math.abs(r + c) % 3 === 0) ctx.scale(1, -1);
+              ctx.drawImage(
+                loadedTileImage,
+                crop.sx, crop.sy, crop.cropW, crop.cropH,
+                -drawW / 2, -drawH / 2, drawW, drawH
+              );
               ctx.restore();
             }
           }
         }
 
-        // Wall ambient shadow gradient
         const wallGrad = ctx.createLinearGradient(0, 0, 0, wallH);
-        wallGrad.addColorStop(0, 'rgba(0,0,0,0.35)');
-        wallGrad.addColorStop(0.5, 'rgba(0,0,0,0.05)');
-        wallGrad.addColorStop(1, 'rgba(0,0,0,0.28)');
+        wallGrad.addColorStop(0, 'rgba(0,0,0,0.32)');
+        wallGrad.addColorStop(0.55, 'rgba(0,0,0,0.04)');
+        wallGrad.addColorStop(1, 'rgba(0,0,0,0.25)');
         ctx.fillStyle = wallGrad;
         ctx.fillRect(backLeftX, 0, wallW, wallH);
         ctx.restore();
-      } else {
-        // Architectural wall panels when Main Floor Only is chosen
-        ctx.strokeStyle = theme.trim;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(backLeftX + 40, 45, (backRightX - backLeftX) - 80, horizonY - 90);
       }
 
-      // Draw Perspective Floor if selected
+      // Perspective Floor
       if (zone === 'Floor + Walls' || zone === 'Main Floor Only') {
         ctx.save();
         ctx.beginPath();
@@ -446,9 +586,9 @@
         ctx.fillStyle = grout;
         ctx.fillRect(0, horizonY, W, H - horizonY);
 
-        const rows = 8;
+        const rows = 9;
         const floorH = H - horizonY;
-        const gap = 3;
+        const gap = 2;
 
         for (let r = 0; r < rows; r++) {
           const t0 = Math.pow(r / rows, 1.45);
@@ -476,32 +616,34 @@
 
             ctx.save();
             ctx.beginPath();
-            ctx.moveTo(p00x + gap * 0.5, y0 + gap * 0.4);
-            ctx.lineTo(p10x - gap * 0.5, y0 + gap * 0.4);
-            ctx.lineTo(p11x - gap * 0.7, y1 - gap * 0.5);
-            ctx.lineTo(p01x + gap * 0.7, y1 - gap * 0.5);
+            ctx.moveTo(p00x + gap * 0.4, y0 + gap * 0.35);
+            ctx.lineTo(p10x - gap * 0.4, y0 + gap * 0.35);
+            ctx.lineTo(p11x - gap * 0.6, y1 - gap * 0.4);
+            ctx.lineTo(p01x + gap * 0.6, y1 - gap * 0.4);
             ctx.closePath();
             ctx.clip();
 
             const minX = Math.min(p00x, p01x);
             const maxX = Math.max(p10x, p11x);
-            if (loadedTileImage) {
-              ctx.drawImage(loadedTileImage, minX, y0, maxX - minX, rowH);
+            if (loadedTileImage && crop) {
+              ctx.drawImage(
+                loadedTileImage,
+                crop.sx, crop.sy, crop.cropW, crop.cropH,
+                minX, y0, maxX - minX, rowH
+              );
             }
             ctx.restore();
           }
         }
 
-        // Depth shading & surface sheen reflection
         const floorGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-        floorGrad.addColorStop(0, 'rgba(0,0,0,0.45)');
-        floorGrad.addColorStop(0.45, finish === 'gloss' ? theme.light : 'rgba(255,255,255,0.05)');
-        floorGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+        floorGrad.addColorStop(0, 'rgba(0,0,0,0.42)');
+        floorGrad.addColorStop(0.5, finish === 'gloss' ? theme.light : 'rgba(255,255,255,0.04)');
+        floorGrad.addColorStop(1, 'rgba(0,0,0,0.20)');
         ctx.fillStyle = floorGrad;
         ctx.fillRect(0, horizonY, W, floorH);
         ctx.restore();
       } else {
-        // Neutral architectural concrete floor when Feature Wall Only is chosen
         const neutralFloor = ctx.createLinearGradient(0, horizonY, 0, H);
         neutralFloor.addColorStop(0, '#1e293b');
         neutralFloor.addColorStop(1, '#0f172a');
@@ -515,23 +657,26 @@
         ctx.fill();
       }
 
+      // Add furniture & fixtures
+      drawRoomFurniture(ctx, preset, horizonY, backLeftX, backRightX, W, H);
+
       // Baseboard trim line
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(backLeftX, horizonY);
       ctx.lineTo(backRightX, horizonY);
       ctx.stroke();
 
-      // Overhead Showroom Spotlight Cone
+      // Overhead Spotlight
       const spot = ctx.createRadialGradient(W / 2, 40, 20, W / 2, horizonY, W * 0.65);
       spot.addColorStop(0, theme.light);
       spot.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = spot;
       ctx.fillRect(0, 0, W, H);
 
-      // Showroom Spec Watermark Bar
-      ctx.fillStyle = 'rgba(11, 17, 32, 0.82)';
+      // Showroom Spec Bar
+      ctx.fillStyle = 'rgba(11, 17, 32, 0.85)';
       ctx.fillRect(24, H - 58, W - 48, 38);
       ctx.fillStyle = '#fbbf24';
       ctx.font = 'bold 15px sans-serif';
